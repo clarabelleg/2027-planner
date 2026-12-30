@@ -16,7 +16,7 @@
 #bubble::after{content:"";position:absolute;left:50%;bottom:-6px;width:10px;height:10px;background:var(--surface);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
 #bub1{display:block;font-weight:700;font-size:.86rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bub2{display:block;font-size:.74rem;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-</style></head><body>
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body>
 <title>2027 planner</title>
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#f3eee3">
@@ -777,7 +777,7 @@ function seed(){
   };
 }
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){} if(window.__syncPush)__syncPush()}
 function normalize(o){
   const d=seed();
   const n=Object.assign({},d,o);
@@ -1734,6 +1734,7 @@ function renderSettings(){
   const sw=(k)=>LOOKS[k].map(c=>`<button class="swatch" style="background:${c}" data-act="look" data-key="${k}" data-v="${c}" aria-pressed="${S.settings[k]===c}" aria-label="${k} ${c}"></button>`).join('');
   $('#v-settings').innerHTML=`<header class="hd"><div><p class="eyebrow">Make it yours</p><h1>Settings</h1></div></header>
    <div class="set">
+    <article class="card pad"><h2>Account &amp; sync</h2><div id="syncBox">${syncHtml()}</div></article>
     <article class="card pad"><h2>About you</h2>
       <div class="field mt"><label for="sName">Name on the greeting</label><input id="sName" type="text" maxlength="30" value="${esc(S.settings.name)}"></div>
       <div class="field"><label for="sCur">Currency symbol</label><input id="sCur" type="text" maxlength="4" value="${esc(S.settings.currency)}" style="max-width:100px"></div>
@@ -1746,7 +1747,7 @@ function renderSettings(){
       <p class="hint">Changes show up in the room on the Today tab.</p>
     </article>
     <article class="card pad"><h2>Back up your data</h2>
-      <p class="sub">Your entries are saved in this browser only. Copy this text somewhere safe, and paste it back in to restore it, or to move to another device. Journal photos are kept in this browser's photo storage and are not part of the backup text.</p>
+      <p class="sub">Your entries save in this browser, and sync to your account when you are signed in. Copy this text somewhere safe, and paste it back in to restore it, or to move to another device. Journal photos are kept in this browser's photo storage and are not part of the backup text.</p>
       <div class="field mt"><label for="exp">Backup text</label><textarea id="exp" readonly></textarea><div class="inline"><button class="btn sm" data-act="copyExport">Copy backup</button></div></div>
       <div class="field"><label for="imp">Restore from backup</label><textarea id="imp" placeholder="Paste a backup here"></textarea><div class="inline"><button class="btn sm pri" data-act="importData">Restore</button></div></div>
     </article>
@@ -1890,7 +1891,7 @@ async function savePending(form){
   }
   pending=[];closePh();
   if(view==='journal')renderJournal();
-  if(n)toast(n===1?'Photo added.':n+' photos added.');
+  if(n){toast(n===1?'Photo added.':n+' photos added.');if(window.__syncPush)__syncPush(true)}
 }
 function closePh(){$('#phModal').hidden=true;pending=[];$('#phSheet').innerHTML=''}
 let phEditing=null;
@@ -1909,7 +1910,7 @@ async function saveEdit(form){
   const p=PH.find(x=>x.id===phEditing);if(!p)return;
   const fd=new FormData(form);p.caption=(fd.get('cap')||'').trim();p.tag=fd.get('tag')||'';
   try{await phUpdate(p)}catch(e){toast('That change could not be saved.');return}
-  closePh();renderJournal();toast('Saved.');
+  closePh();renderJournal();toast('Saved.');if(window.__syncPush)__syncPush(true)
 }
 document.addEventListener('submit',e=>{
   const f=e.target;
@@ -1919,6 +1920,105 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{
   if(e.target.id==='phFile'){const fl=e.target.files;if(fl&&fl.length)handleFiles(fl).finally(()=>{e.target.value=''})}
 });
+
+
+/* ---------- Supabase sync ---------- */
+let sb=null,sbUser=null,syncStatus='Not signed in — entries save on this device only.',syncTimer=null,syncBusy=false,syncQueued=false,photoCache=null;
+function syncHtml(){
+  if(sbUser)return `<p class="sub">Signed in as ${esc(sbUser.email||'')}</p><p class="hint" id="syncStatus">${esc(syncStatus)}</p><div class="inline mt"><button class="btn sm" data-act="syncNow">Sync now</button><button class="btn sm warn" data-act="signOut">Sign out</button></div>`;
+  return `<p class="sub">Sign in to sync your planner across devices. Entries still save on this device if you are offline.</p>
+  <div class="field mt"><label for="sbEmail">Email</label><input id="sbEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+  <div class="field"><label for="sbPass">Password</label><input id="sbPass" type="password" autocomplete="current-password" placeholder="At least 6 characters"></div>
+  <div class="inline"><button class="btn pri" data-act="signIn">Sign in</button><button class="btn" data-act="signUp">Create account</button></div>
+  <p class="hint" id="syncStatus">${esc(syncStatus)}</p>`;
+}
+function setSyncStatus(t){syncStatus=t;const e=$('#syncStatus');if(e)e.textContent=t}
+function refreshSyncBox(){const b=$('#syncBox');if(b)b.innerHTML=syncHtml()}
+async function buildPayload(){
+  let photos=[];
+  try{
+    if(!photoCache){
+      photos=[];
+      for(const m of PH){let full=null;try{full=await phFull(m.id)}catch(e){} photos.push(Object.assign({},m,{full:full||m.thumb}))}
+      photoCache=photos;
+    }else photos=photoCache;
+  }catch(e){photos=PH.map(m=>Object.assign({},m,{full:m.thumb}))}
+  let payload=Object.assign({},S,{__photos:photos});
+  if(JSON.stringify(payload).length>6000000){payload=Object.assign({},S,{__photos:photos.map(m=>Object.assign({},m,{full:m.thumb}))});setSyncStatus('Synced (journal photos synced as thumbnails only — library is large).')}
+  return payload;
+}
+async function pushSync(){
+  if(!sb||!sbUser)return;
+  if(syncBusy){syncQueued=true;return}
+  syncBusy=true;setSyncStatus('Syncing…');
+  try{
+    const payload=await buildPayload();
+    const r=await sb.from('planner_state').upsert({user_id:sbUser.id,data:payload,updated_at:new Date().toISOString()});
+    if(r.error)throw r.error;
+    if(!/thumbnails only/.test(syncStatus))setSyncStatus('Synced '+new Date().toLocaleTimeString('en-SG',{hour:'numeric',minute:'2-digit'})+'.');
+  }catch(e){setSyncStatus('Sync failed — saved on this device. '+(e.message||''))}
+  syncBusy=false;
+  if(syncQueued){syncQueued=false;pushSync()}
+}
+window.__syncPush=function(photosChanged){
+  if(photosChanged)photoCache=null;
+  if(!sb||!sbUser)return;
+  clearTimeout(syncTimer);syncTimer=setTimeout(pushSync,1200);
+};
+async function applyRemote(data){
+  const photos=Array.isArray(data.__photos)?data.__photos:[];
+  const clean=Object.assign({},data);delete clean.__photos;
+  S=normalize(clean);
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(photos.length||PH.length){
+    PH=photos.map(m=>({id:m.id,date:m.date,caption:m.caption||'',tag:m.tag||'',thumb:m.thumb}));
+    photoCache=photos;
+    try{
+      if(!phDB)await loadPhotos();
+      if(phDB){await idbDo(['photos','full'],'readwrite',tx=>{tx.objectStore('photos').clear();tx.objectStore('full').clear()});
+        for(const m of photos)await phStore({id:m.id,date:m.date,caption:m.caption||'',tag:m.tag||'',thumb:m.thumb},m.full||m.thumb);}
+      else photos.forEach(m=>memFull[m.id]=m.full||m.thumb);
+    }catch(e){}
+  }
+  renderAll();applyFigureLook();
+}
+async function pullSync(){
+  if(!sb||!sbUser)return;
+  setSyncStatus('Checking your synced planner…');
+  try{
+    const r=await sb.from('planner_state').select('data').eq('user_id',sbUser.id).maybeSingle();
+    if(r.error)throw r.error;
+    if(r.data&&r.data.data&&Object.keys(r.data.data).length){await applyRemote(r.data.data);setSyncStatus('Loaded your synced planner.')}
+    else{await pushSync()}
+  }catch(e){setSyncStatus('Could not load synced data — using this device. '+(e.message||''))}
+}
+async function initSync(){
+  try{
+    if(!window.supabase)throw new Error('offline');
+    sb=window.supabase.createClient('https://uoodkzxjcudeocisyrph.supabase.co','sb_publishable_rY4Qts8Y6ku7Oap6zvYd2A_QnVoQM-N');
+    const r=await sb.auth.getSession();
+    sbUser=r.data.session?r.data.session.user:null;
+    sb.auth.onAuthStateChange((ev,session)=>{
+      const was=sbUser&&sbUser.id;sbUser=session?session.user:null;
+      if(!sbUser)setSyncStatus('Not signed in — entries save on this device only.');
+      refreshSyncBox();
+      if(sbUser&&sbUser.id!==was)pullSync();
+    });
+    refreshSyncBox();
+    if(sbUser)pullSync();
+  }catch(e){sb=null;setSyncStatus('Sync unavailable (offline?) — entries save on this device.');refreshSyncBox()}
+}
+async function sbAuth(mode){
+  if(!sb){toast('Sync is unavailable right now.');return}
+  const email=($('#sbEmail')||{}).value||'',password=($('#sbPass')||{}).value||'';
+  if(!email||password.length<6){toast('Enter your email and a password of at least 6 characters.');return}
+  setSyncStatus(mode==='up'?'Creating account…':'Signing in…');
+  try{
+    const r=mode==='up'?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
+    if(r.error)throw r.error;
+    if(mode==='up'&&!r.data.session){setSyncStatus('Account created — check your email to confirm, then sign in.');toast('Check your email to confirm your account.')}
+  }catch(e){setSyncStatus(e.message||'Sign-in failed.');toast(e.message||'Sign-in failed.')}
+}
 
 /* ---------- rendering control ---------- */
 function renderNav(){
@@ -2043,6 +2143,7 @@ const ACT={
   clearDue:()=>{$('#dDue').value=''},
   clearDone:()=>{S.todos=S.todos.filter(x=>!x.done);commit()},
   look:b=>{S.settings[b.dataset.key]=b.dataset.v;applyFigureLook();commit()},
+  signIn:()=>sbAuth('in'),signUp:()=>sbAuth('up'),signOut:async()=>{try{await sb.auth.signOut()}catch(e){} sbUser=null;refreshSyncBox()},syncNow:()=>{photoCache=null;pushSync()},
   copyExport:()=>{
     const ta=$('#exp'),txt=ta.value;
     const fallback=()=>{ta.focus();ta.select();toast('Press copy on your keyboard to finish.')};
@@ -2098,7 +2199,7 @@ const ACT={
   phDelete:b=>confirmBtn(b,async()=>{
     const id=phEditing;
     try{await phRemove(id)}catch(e){toast('That photo could not be deleted.');return}
-    PH=PH.filter(x=>x.id!==id);closePh();renderJournal();toast('Photo deleted.');
+    PH=PH.filter(x=>x.id!==id);closePh();renderJournal();toast('Photo deleted.');if(window.__syncPush)__syncPush(true)
   }),
   tripAdd:()=>openTripForm(null),
   tripEdit:b=>openTripForm(b.dataset.id),
@@ -2266,7 +2367,7 @@ buildRoom();buildTiles();buildCats();applyFigureLook();renderNav();
 $('#todoFormSlot').innerHTML=todoFormHtml();
 initFigure();
 renderAll();
-loadPhotos();
+loadPhotos().then(()=>initSync());
 setInterval(()=>{if(preview==null){renderGreeting();renderPlan();updateRoom()}renderReminders();updateNowLine()},20000);
 })();
 </script>
