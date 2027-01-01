@@ -1861,10 +1861,9 @@ function renderMoney(){
       ${id==='__general'?'':`<div class="inline"><input type="number" min="0" step="10" placeholder="Other amount" id="sv-${id}" aria-label="Amount to set aside for ${esc(name)}"><button class="btn sm pri" data-act="saveAdd" data-id="${id}">Set aside</button>${id==='__date'?'':`<button class="ico" data-act="saveDel" data-id="${id}" aria-label="Delete ${esc(name)}">${ICON.x}</button>`}</div>`}
     </div>`;
   };
-  const jarCards=[];
-  if(genTotal>0)jarCards.push(jarHtml('Savings',genTotal,0,'__general',0));
-  jarCards.push(jarHtml('Date fund',dateTotal,0,'__date',1));
-  S.money.savings.forEach((g,idx)=>jarCards.push(jarHtml(g.name,goalSaved(g),g.target,g.id,idx+(genTotal>0?1:0)+1)));
+  const jarCards=S.money.savings.map((g,idx)=>jarHtml(g.name,goalSaved(g),g.target,g.id,idx));
+  const asideParts=[];if(genTotal>0)asideParts.push('Savings '+money(genTotal));if(dateTotal>0)asideParts.push('Date fund '+money(dateTotal));
+  const asideTotals=asideParts.length?`<p class="hint mt">Set aside totals — ${asideParts.join(' · ')}</p>`:'';
   const sav=jarCards.length?`<div class="jars">${jarCards.join('')}</div>`:'<p class="empty">No savings jars yet. Add your first goal below and watch it fill up.</p>';
   const txRow=t=>`<div class="tx"><span class="d">${parse(t.date).toLocaleDateString('en-SG',{day:'numeric',month:'short'})}</span><span class="nn">${esc(t.note||(t.type==='save'?'Set aside':t.cat))}<small>${t.type==='save'?(t.goalId==='__date'?'Date fund':t.goalId?'Savings · '+esc(t.cat):'Savings'):esc(t.cat)}</small></span><span class="a ${t.type==='in'?'in':t.type==='save'?'sv':''}">${t.type==='in'?'+':'−'}${money(t.amount)}</span><button class="ico" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">${ICON.x}</button></div>`;
   const pieBlock=spent?pieSvg(entries,spent)+`<div class="pleg">${entries.map(([c,v],i)=>`<div><span><i style="background:var(${PIE[i%8]})"></i>${esc(c)}</span><b>${money(v)} · ${Math.round(v/spent*100)}%</b></div>`).join('')}</div>`:'<p class="empty">No spending logged this month yet.</p>';
@@ -1884,13 +1883,13 @@ function renderMoney(){
           <label>Date<input id="txDate" type="date" value="${mo===todayS().slice(0,7)?todayS():mo+'-01'}"></label>
           <label>Note<input id="txNote" type="text" maxlength="60" placeholder="Optional"></label>
           <div class="full"><button class="btn pri" type="submit">Add ${txType==='out'?'expense':txType==='in'?'income':'to savings'}</button></div>
-        </form></article>
+        </form>${asideTotals}</article>
       <article class="card pad"><h2>This month</h2>
         <div class="mt">${tx.length?tx.map(txRow).join(''):'<p class="empty">No entries yet for this month.</p>'}</div></article>
     </div><div class="stack">
       <article class="card pad"><h2>Monthly budget</h2><div class="mt">${budgets}</div>
         <form id="catForm" class="inline mt"><input id="catName" type="text" maxlength="24" placeholder="New category" aria-label="New budget category"><button class="btn sm" type="submit">Add</button></form></article>
-      <article class="card pad"><h2>Savings jars</h2><p class="sub">Money you set aside is taken out of what is available to spend. Tap a quick-add button to drop some in a jar.</p><div class="mt">${sav}</div>
+      <article class="card pad"><h2>Savings jars</h2><p class="sub">Jars are only for goals you add below. Money you set aside is taken out of what is available to spend.</p><div class="mt">${sav}</div>
         <form id="goalForm" class="inline mt"><input id="gName" type="text" maxlength="30" placeholder="Goal name" aria-label="Goal name"><input id="gTarget" type="number" min="1" step="any" placeholder="Target $" aria-label="Target amount" style="max-width:110px"><button class="btn sm" type="submit">Add goal</button></form></article>
     </div></div>`;
 }
