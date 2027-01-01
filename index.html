@@ -1891,7 +1891,7 @@ function renderMoney(){
       <article class="card pad"><h2>Monthly budget</h2><div class="mt">${budgets}</div>
         <form id="catForm" class="inline mt"><input id="catName" type="text" maxlength="24" placeholder="New category" aria-label="New budget category"><button class="btn sm" type="submit">Add</button></form></article>
       <article class="card pad"><h2>Savings jars</h2><p class="sub">Money you set aside is taken out of what is available to spend. Tap a quick-add button to drop some in a jar.</p><div class="mt">${sav}</div>
-        <form id="goalForm" class="inline mt"><input id="gName" type="text" maxlength="30" placeholder="Goal name" aria-label="Goal name"><input id="gTarget" type="number" min="1" step="10" placeholder="Target" aria-label="Target amount" style="max-width:110px"><button class="btn sm" type="submit">Add goal</button></form></article>
+        <form id="goalForm" class="inline mt"><input id="gName" type="text" maxlength="30" placeholder="Goal name" aria-label="Goal name"><input id="gTarget" type="number" min="1" step="any" placeholder="Target $" aria-label="Target amount" style="max-width:110px"><button class="btn sm" type="submit">Add goal</button></form></article>
     </div></div>`;
 }
 
