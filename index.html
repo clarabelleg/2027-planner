@@ -1840,13 +1840,14 @@ function renderMoney(){
   const entries=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
   const [y,m]=mo.split('-').map(Number);
   const title=new Date(y,m-1,1).toLocaleDateString('en-SG',{month:'long',year:'numeric'});
-  const goalOpts='<option value="__general">Savings</option>'+S.money.savings.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  const goalOpts='<option value="__general">Savings</option><option value="__date">Date fund</option>'+S.money.savings.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');
   const catOpts=txType==='out'?cats.map(c=>`<option>${esc(c)}</option>`).join(''):txType==='in'?INCOME_CATS.map(c=>`<option>${esc(c)}</option>`).join(''):goalOpts;
   const budgets=cats.map(c=>{
     const lim=S.money.budgets[c],sp=byCat[c]||0,pct=lim?Math.min(100,Math.round(sp/lim*100)):0,over=lim&&sp>lim;
     return `<div class="brow"><div class="top"><span><b>${esc(c)}</b> <span class="muted">${money(sp)} of</span></span><input type="number" min="0" step="10" value="${lim||0}" data-budget="${esc(c)}" aria-label="${esc(c)} budget"></div><div class="bar${over?' over':''}"><i style="width:${pct}%"></i></div>${over?`<span class="hint">Over by ${money(sp-lim)}</span>`:''}</div>`;
   }).join('');
   const genTotal=S.money.tx.filter(t=>t.type==='save'&&!t.goalId).reduce((a,t)=>a+t.amount,0);
+  const dateTotal=S.money.tx.filter(t=>t.type==='save'&&t.goalId==='__date').reduce((a,t)=>a+t.amount,0);
   const JAR_COLS=['var(--sage)','var(--pink-m)','var(--brown)','var(--p4)','var(--p5)','var(--p6)'];
   const jarHtml=(name,tot,target,id,ci)=>{
     const hasT=target>0,raw=hasT?tot/target*100:0,fill=Math.max(0,Math.min(100,raw)),full=hasT&&raw>=100;
@@ -1857,14 +1858,15 @@ function renderMoney(){
       ${full?'<div class="jarfull">✓ Full!</div>':''}
       <div class="jarmeta">${hasT?`${money(tot)} of ${money(target)}<br>${over>0?money(over)+' over your target':rem>0?money(rem)+' to go':'Target reached'}`:`${money(tot)} set aside`}</div>
       <div class="jarbtns">${quick}</div>
-      ${id==='__general'?'':`<div class="inline"><input type="number" min="0" step="10" placeholder="Other amount" id="sv-${id}" aria-label="Amount to set aside for ${esc(name)}"><button class="btn sm pri" data-act="saveAdd" data-id="${id}">Set aside</button><button class="ico" data-act="saveDel" data-id="${id}" aria-label="Delete ${esc(name)}">${ICON.x}</button></div>`}
+      ${id==='__general'?'':`<div class="inline"><input type="number" min="0" step="10" placeholder="Other amount" id="sv-${id}" aria-label="Amount to set aside for ${esc(name)}"><button class="btn sm pri" data-act="saveAdd" data-id="${id}">Set aside</button>${id==='__date'?'':`<button class="ico" data-act="saveDel" data-id="${id}" aria-label="Delete ${esc(name)}">${ICON.x}</button>`}</div>`}
     </div>`;
   };
   const jarCards=[];
   if(genTotal>0)jarCards.push(jarHtml('Savings',genTotal,0,'__general',0));
-  S.money.savings.forEach((g,idx)=>jarCards.push(jarHtml(g.name,goalSaved(g),g.target,g.id,idx+(genTotal>0?1:0))));
+  jarCards.push(jarHtml('Date fund',dateTotal,0,'__date',1));
+  S.money.savings.forEach((g,idx)=>jarCards.push(jarHtml(g.name,goalSaved(g),g.target,g.id,idx+(genTotal>0?1:0)+1)));
   const sav=jarCards.length?`<div class="jars">${jarCards.join('')}</div>`:'<p class="empty">No savings jars yet. Add your first goal below and watch it fill up.</p>';
-  const txRow=t=>`<div class="tx"><span class="d">${parse(t.date).toLocaleDateString('en-SG',{day:'numeric',month:'short'})}</span><span class="nn">${esc(t.note||(t.type==='save'?'Set aside':t.cat))}<small>${t.type==='save'?(t.goalId?'Savings · '+esc(t.cat):'Savings'):esc(t.cat)}</small></span><span class="a ${t.type==='in'?'in':t.type==='save'?'sv':''}">${t.type==='in'?'+':'−'}${money(t.amount)}</span><button class="ico" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">${ICON.x}</button></div>`;
+  const txRow=t=>`<div class="tx"><span class="d">${parse(t.date).toLocaleDateString('en-SG',{day:'numeric',month:'short'})}</span><span class="nn">${esc(t.note||(t.type==='save'?'Set aside':t.cat))}<small>${t.type==='save'?(t.goalId==='__date'?'Date fund':t.goalId?'Savings · '+esc(t.cat):'Savings'):esc(t.cat)}</small></span><span class="a ${t.type==='in'?'in':t.type==='save'?'sv':''}">${t.type==='in'?'+':'−'}${money(t.amount)}</span><button class="ico" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">${ICON.x}</button></div>`;
   const pieBlock=spent?pieSvg(entries,spent)+`<div class="pleg">${entries.map(([c,v],i)=>`<div><span><i style="background:var(${PIE[i%8]})"></i>${esc(c)}</span><b>${money(v)} · ${Math.round(v/spent*100)}%</b></div>`).join('')}</div>`:'<p class="empty">No spending logged this month yet.</p>';
   $('#v-money').innerHTML=`<header class="mhd"><div><p class="eyebrow">Plan and log</p><h1>Your <em>money</em></h1></div>
       <div class="calnav"><button class="btn" data-act="mPrev" aria-label="Previous month">‹</button><span class="btn" style="pointer-events:none">${title}</span><button class="btn" data-act="mNext" aria-label="Next month">›</button></div></header>
@@ -2289,6 +2291,8 @@ const ACT={
     const v=parseFloat(b.dataset.amt);if(!(v>0))return;
     if(b.dataset.id==='__general'){
       S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:'Savings',goalId:null,amount:v,note:''});
+    }else if(b.dataset.id==='__date'){
+      S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:'Date fund',goalId:'__date',amount:v,note:''});
     }else{
       const g=S.money.savings.find(s=>s.id===b.dataset.id);if(!g)return;
       S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:g.name,goalId:g.id,amount:v,note:''});
@@ -2298,8 +2302,12 @@ const ACT={
   saveAdd:b=>{
     const inp=$('#sv-'+b.dataset.id),v=parseFloat(inp.value);
     if(!(v>0)){toast('Enter an amount to add.');inp.focus();return}
-    const g=S.money.savings.find(s=>s.id===b.dataset.id);
-    S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:g.name,goalId:g.id,amount:v,note:''});
+    if(b.dataset.id==='__date'){
+      S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:'Date fund',goalId:'__date',amount:v,note:''});
+    }else{
+      const g=S.money.savings.find(s=>s.id===b.dataset.id);if(!g)return;
+      S.money.tx.push({id:uid(),type:'save',date:todayS(),cat:g.name,goalId:g.id,amount:v,note:''});
+    }
     moneyMonth=todayS().slice(0,7);commit();toast('Set aside. It no longer counts as available to spend.');
   },
   saveDel:b=>{S.money.savings=S.money.savings.filter(s=>s.id!==b.dataset.id);commit()},
@@ -2509,7 +2517,7 @@ document.addEventListener('submit',e=>{
     const amt=parseFloat($('#txAmt').value);
     if(!(amt>0)){toast('Enter an amount greater than zero.');$('#txAmt').focus();return}
     const rec={id:uid(),type:txType,date:$('#txDate').value||todayS(),cat:$('#txCat').value,amount:amt,note:$('#txNote').value.trim()};
-    if(txType==='save'){if(rec.cat==='__general'){rec.goalId=null;rec.cat='Savings'}else{const g=S.money.savings.find(x=>x.id===rec.cat);if(!g){toast('Pick where to put it first.');return}rec.goalId=g.id;rec.cat=g.name}}
+    if(txType==='save'){if(rec.cat==='__general'){rec.goalId=null;rec.cat='Savings'}else if(rec.cat==='__date'){rec.goalId='__date';rec.cat='Date fund'}else{const g=S.money.savings.find(x=>x.id===rec.cat);if(!g){toast('Pick where to put it first.');return}rec.goalId=g.id;rec.cat=g.name}}
     S.money.tx.push(rec);
     moneyMonth=($('#txDate').value||todayS()).slice(0,7);
     commit();toast('Added.');
