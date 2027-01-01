@@ -105,7 +105,7 @@ input[type=range]{flex:1 1 160px;min-width:120px;padding:0;min-height:28px;accen
 .ico{border:0;background:none;width:32px;height:32px;border-radius:9px;color:var(--ink-3);display:grid;place-items:center;padding:0}
 .ico:hover{background:var(--line);color:var(--ink)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:var(--cc,var(--ink-3));box-shadow:inset 0 0 0 1px rgba(60,50,30,.18);flex:none}
-.c-focus{--cc:var(--sage-d)} .c-read{--cc:var(--brown-d)} .c-move{--cc:var(--pink-d)} .c-kitchen{--cc:var(--brown)} .c-selfcare{--cc:var(--pink-m)} .c-rest{--cc:var(--ink-3)} .c-out{--cc:var(--sage)}
+.c-focus{--cc:var(--sage-d)} .c-read{--cc:var(--brown-d)} .c-move{--cc:var(--pink-d)} .c-kitchen{--cc:var(--brown)} .c-selfcare{--cc:var(--pink-m)} .c-rest{--cc:var(--ink-3)} .c-out{--cc:var(--sage)} .c-others{--cc:#8fb3aa}
 .empty{color:var(--ink-3);padding:10px 4px;font-size:14px}
 /* calendar */
 .calhd{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
@@ -680,7 +680,7 @@ const ICON={
   settings:'<path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/>'
 };
 const VIEWS=[['today','Today'],['calendar','Calendar'],['todo','To-do'],['streaks','Streaks'],['checkin','Check-in'],['journal','Journal'],['travel','Travel'],['money','Money'],['settings','Settings']];
-const CATS={focus:'Focus',read:'Read',move:'Move',kitchen:'Kitchen',selfcare:'Self-care',rest:'Rest',out:'Out and about'};
+const CATS={focus:'Focus',read:'Read',move:'Move',kitchen:'Kitchen',selfcare:'Self-care',rest:'Rest',out:'Out and about',others:'Others'};
 const HAB={
   water:{label:'Water',unit:'ml',period:'day',when:'today'},
   exercise:{label:'Exercise',unit:'workouts',period:'week',when:'this week'},
@@ -1398,6 +1398,7 @@ const ST={
   move:{p:O(1015,1012),patch:'move',b:O(985,628)},
   kitchen:{p:O(1385,864),patch:'cook',b:O(1390,520)},
   idle:{p:O(1040,846),patch:'idle',b:O(1042,545)},
+  others:{p:O(1040,846),patch:'idle',b:O(1042,545)},
   out:{p:O(1010,1180),patch:null,b:null}
 };
 const HUB=O(1000,905);
@@ -1517,7 +1518,7 @@ function wanted(){
   const next=list.find(x=>mins(x.start)>m&&x!==t)||null;
   const nx=next?`${trunc(next.title,18)} at ${fmtMin(mins(next.start))}`:'';
   if(playIdle)return{key:'idle',task:null,next,t1:'Free time',t2:'Rug \u00b7 on her phone'};
-  if(t)return{key:t.cat,task:t,next,t1:trunc(t.title,26),t2:`${fmtMin(mins(t.start))} to ${fmtMin(mins(t.end))}`};
+  if(t)return{key:t.cat==='others'?'idle':t.cat,task:t,next,t1:trunc(t.title,26),t2:`${fmtMin(mins(t.start))} to ${fmtMin(mins(t.end))}${t.cat==='others'?' \u00b7 Others \u00b7 Rug':''}`};
   if(m>=1380||m<420)return{key:'rest',task:null,next,t1:'Sleeping',t2:next?'Up for '+nx:'Rest well'};
   return{key:'idle',task:null,next,t1:'Free time',t2:next?'Next: '+nx:'Nothing else planned'};
 }
@@ -1525,7 +1526,7 @@ function renderCaption(w){
   const m=curMin();
   const head=preview==null&&!focusId?'Right now':focusId?'Showing a task':'Preview';
   const title=w.task?esc(w.task.title):esc(w.t1);
-  const meta=w.task?`${fmtMin(mins(w.task.start))} to ${fmtMin(mins(w.task.end))} · ${CATS[w.task.cat]}`:esc(w.t2);
+  const meta=w.task?`${fmtMin(mins(w.task.start))} to ${fmtMin(mins(w.task.end))} · ${CATS[w.task.cat]}${w.task.cat==='others'?' · Rug':''}`:esc(w.t2);
   $('#cap').innerHTML=`<div><p class="eyebrow">${head} · ${fmtMin(m)}</p><p class="capt">${title}</p><p class="capm">${meta}</p></div>
     <div class="capn">${w.next?`<span class="eyebrow">Up next</span><br>${esc(w.next.title)}<br>${fmtMin(mins(w.next.start))}`:'<span class="eyebrow">Up next</span><br>Nothing else today'}</div>`;
   $('#liveBtn').hidden=preview==null&&!focusId;
