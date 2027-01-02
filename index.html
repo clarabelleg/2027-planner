@@ -73,6 +73,11 @@ h2{font:500 21px/1.2 var(--font-display);letter-spacing:-.005em}
 .slrow label{font-size:12px;color:var(--ink-3);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 input[type=range]{flex:1 1 160px;min-width:120px;padding:0;min-height:28px;accent-color:var(--sage-d);background:none;border:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.logdate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 10px}
+.logdate .ldlabel{font-weight:600;font-size:14px}
+.logdate input[type=date]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.logdate .ldwhen{color:var(--ink-2);font-size:13.5px}
+.logdate .btn[disabled]{opacity:.4;pointer-events:none}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .th{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .tl{font-weight:600}
@@ -558,6 +563,7 @@ legend{font-size:12.5px;color:var(--ink-2);font-weight:500;padding:0;margin-bott
               </div>
             </div>
           </article>
+          <div class="logdate" id="logDateBar"></div>
           <div class="tiles" id="tiles"></div>
         </div>
         <div class="col">
@@ -1036,7 +1042,7 @@ const closeTrip=()=>{$('#tripModal').hidden=true;editingTrip=null};
 
 /* ---------- ui state ---------- */
 let view='today',focusId=null,preview=null,playTimer=null,editingId=null,playIdle=false;
-let calMonth=todayS().slice(0,7),selDay=todayS(),moneyMonth=todayS().slice(0,7),checkDate=todayS(),txType='out';
+let calMonth=todayS().slice(0,7),selDay=todayS(),moneyMonth=todayS().slice(0,7),checkDate=todayS(),txType='out',logDate=todayS();
 
 /* ---------- tasks ---------- */
 const occursOn=(t,d)=>{
@@ -1077,9 +1083,10 @@ function bestStreak(k){
   }
   return best;
 }
-function prog(k){
+function prog(k,d){
+  d=d||todayS();
   const h=HAB[k],goal=S.goals[k];
-  const val=k==='pill'?(pillOk(todayS())?1:0):h.period==='day'?dayVal(k,todayS()):weekSum(k,weekStart(todayS()));
+  const val=k==='pill'?(pillOk(d)?1:0):h.period==='day'?dayVal(k,d):weekSum(k,weekStart(d));
   return{val,goal,pct:Math.min(100,Math.round(val/goal*100))};
 }
 const unitWord=(k,n)=>HAB[k].period==='day'?(n===1?'day':'days'):(n===1?'week':'weeks');
@@ -1185,33 +1192,40 @@ function buildTiles(){
 }
 const streakTxt=k=>{const n=streak(k);return `${n} ${unitWord(k,n)} in a row`};
 function pips(n,fn,cls=''){let o='';for(let i=0;i<n;i++)o+=`<i class="pip ${cls} ${fn(i)}"></i>`;return o}
+function renderLogDateBar(){
+  if(!isDateStr(logDate)||logDate>todayS())logDate=todayS();
+  const isT=logDate===todayS();
+  $('#logDateBar').innerHTML=`<span class="ldlabel">Logging for</span><button class="btn sm" data-act="logPrev" aria-label="Previous day">‹</button><input type="date" id="logDateInput" value="${logDate}" max="${todayS()}" aria-label="Date to log for"><button class="btn sm" data-act="logNext" aria-label="Next day"${isT?' disabled':''}>›</button><span class="ldwhen">${isT?'Today':longDate(logDate)}</span>${isT?'':'<button class="btn sm" data-act="logToday">Back to today</button>'}`;
+}
 function updateTiles(){
-  const t=todayS();
-  {const p=prog('water'),lv=Math.min(1,p.val/p.goal);
+  if(!isDateStr(logDate)||logDate>todayS())logDate=todayS();
+  renderLogDateBar();
+  const t=logDate,isT=t===todayS(),when=isT?'today':'on '+shortDate(t),thatDay=isT?'today':'that day';
+  {const p=prog('water',t),lv=Math.min(1,p.val/p.goal);
    {const y=103-89*lv,hw=21+7*lv;$('#wFill').setAttribute('points',`${(42-hw).toFixed(1)},${y.toFixed(1)} ${(42+hw).toFixed(1)},${y.toFixed(1)} 63,103 21,103`);}
-   $('#v-water').textContent=fmtN(p.val);$('#g-water').textContent=` / ${fmtN(p.goal)} ml today`;
+   $('#v-water').textContent=fmtN(p.val);$('#g-water').textContent=` / ${fmtN(p.goal)} ml ${when}`;
    $('#b-water').style.width=p.pct+'%';
    $('#x-water').textContent=p.val>=p.goal?'Goal reached. Nice work.':`${fmtN(Math.max(0,p.goal-p.val))} ml to go`;
    $('#s-water').textContent=streakTxt('water');}
-  {const p=prog('read'),td=dayVal('read',t);
-   $('#v-read').textContent=fmtN(p.val);$('#g-read').textContent=` / ${fmtN(p.goal)} pages this week`;
+  {const p=prog('read',t),td=dayVal('read',t);
+   $('#v-read').textContent=fmtN(p.val);$('#g-read').textContent=` / ${fmtN(p.goal)} pages ${isT?'this week':'that week'}`;
    $('#b-read').style.width=p.pct+'%';
-   $('#x-read').textContent=`${fmtN(td)} pages today`;
+   $('#x-read').textContent=`${fmtN(td)} pages ${thatDay}`;
    $('#s-read').textContent=streakTxt('read');}
-  {const p=prog('exercise'),td=dayVal('exercise',t),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
-   $('#v-exercise').textContent=fmtN(p.val);$('#g-exercise').textContent=` / ${fmtN(p.goal)} workouts this week`;
+  {const p=prog('exercise',t),td=dayVal('exercise',t),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
+   $('#v-exercise').textContent=fmtN(p.val);$('#g-exercise').textContent=` / ${fmtN(p.goal)} workouts ${isT?'this week':'that week'}`;
    $('#b-exercise').style.width=p.pct+'%';
-   $('#x-exercise').innerHTML=pips(n,i=>p.val>i?'on':'')+`<span>${fmtN(td)} today</span>`;
+   $('#x-exercise').innerHTML=pips(n,i=>p.val>i?'on':'')+`<span>${fmtN(td)} ${thatDay}</span>`;
    $('#s-exercise').textContent=streakTxt('exercise');}
-  {const p=prog('sleep'),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
-   $('#v-sleep').textContent=fmtN(p.val);$('#g-sleep').textContent=` / ${fmtN(p.goal)} hours`;
+  {const p=prog('sleep',t),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
+   $('#v-sleep').textContent=fmtN(p.val);$('#g-sleep').textContent=` / ${fmtN(p.goal)} hours ${when}`;
    $('#b-sleep').style.width=p.pct+'%';
    $('#x-sleep').innerHTML=pips(n,i=>p.val>=i+1?'on':p.val>=i+.5?'half':'','sqr');
    $('#s-sleep').textContent=streakTxt('sleep');}
-  {const p=prog('mask'),td=dayVal('mask',t),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
-   $('#v-mask').textContent=fmtN(p.val);$('#g-mask').textContent=` / ${fmtN(p.goal)} masks this week`;
+  {const p=prog('mask',t),td=dayVal('mask',t),n=Math.max(Math.ceil(p.goal),Math.ceil(p.val));
+   $('#v-mask').textContent=fmtN(p.val);$('#g-mask').textContent=` / ${fmtN(p.goal)} masks ${isT?'this week':'that week'}`;
    $('#b-mask').style.width=p.pct+'%';
-   $('#x-mask').innerHTML=pips(n,i=>p.val>i?'on':'')+`<span>${fmtN(td)} today</span>`;
+   $('#x-mask').innerHTML=pips(n,i=>p.val>i?'on':'')+`<span>${fmtN(td)} ${thatDay}</span>`;
    $('#s-mask').textContent=streakTxt('mask');}
   {const ws=weekStart(t),brk=breakOn(t),taken=dayVal('pill',t)>=1;
    for(let i=0;i<7;i++){const d=addDays(ws,i),el=$('#pl'+i);
@@ -1220,13 +1234,13 @@ function updateTiles(){
      const n=dayDiff(t,brk.start)+1;
      $('#v-pill').textContent='Break';$('#g-pill').textContent=` · day ${n} of 7`;
      $('#x-pill').textContent=`Pills start again on ${parse(addDays(brk.end,1)).toLocaleDateString('en-SG',{weekday:'short',day:'numeric',month:'short'})}`;
-     $('#a-pill').innerHTML='<button class="btn sm" data-act="pillResume">End break early</button>';
-     $('#h-pill').textContent='A week off so your period can come.';
+     $('#a-pill').innerHTML=isT?'<button class="btn sm" data-act="pillResume">End break early</button>':'';
+     $('#h-pill').textContent=isT?'A week off so your period can come.':'You were on a pill break '+when+'.';
    }else{
-     $('#v-pill').textContent=taken?'Taken':'Not yet';$('#g-pill').textContent=' today';
-     $('#x-pill').textContent=taken?'All done for today.':'';
-     $('#a-pill').innerHTML=(taken?'<button class="btn sm" data-act="pillToggle">Undo</button>':'')+'<button class="btn sm" data-act="pillSkip">Skip pills for 7 days</button>';
-     $('#h-pill').textContent="Tap the pack to mark today's pill";
+     $('#v-pill').textContent=taken?'Taken':'Not yet';$('#g-pill').textContent=' '+when;
+     $('#x-pill').textContent=taken?(isT?'All done for today.':'Logged for that day — no time recorded.'):'';
+     $('#a-pill').innerHTML=(taken?'<button class="btn sm" data-act="pillToggle">Undo</button>':'')+(isT?'<button class="btn sm" data-act="pillSkip">Skip pills for 7 days</button>':'');
+     $('#h-pill').textContent=isT?"Tap the pack to mark today's pill":'Tap the pack to mark the pill taken '+when+' (usual '+(cleanTime(S.settings&&S.settings.pillTime)||'20:00')+'; no time is recorded)';
    }
    $('#s-pill').textContent=streakTxt('pill');}
   renderMoodTile();
@@ -1236,8 +1250,8 @@ function scaleHtml(k,labels,d){
   return `<div class="pills" role="group" aria-label="${k==='mood'?'Mood':'Energy'} from 1 to 5">${[1,2,3,4,5].map(n=>`<button class="pill" data-act="scale" data-key="${k}" data-n="${n}" data-d="${d}" aria-pressed="${cur===n}" title="${labels[n-1]}">${n}</button>`).join('')}</div>`;
 }
 function renderMoodTile(){
-  const d=todayS();
-  $('#moodTile').innerHTML=`<div class="th"><span class="tl">How are you today?</span></div>
+  const d=logDate;
+  $('#moodTile').innerHTML=`<div class="th"><span class="tl">${d===todayS()?'How are you today?':'How were you '+shortDate(d)+'?'}</span></div>
     <div><p class="tsub">Mood</p>${scaleHtml('mood',MOODS,d)}</div>
     <div><p class="tsub">Energy</p>${scaleHtml('energy',ENERGY,d)}</div>`;
 }
@@ -1247,7 +1261,7 @@ function fx(k){
   if(k==='read')$$('#book .pg').forEach((p,i)=>{p.style.animationDelay=(i*0.14)+'s';re(p,'go')});
   if(k==='exercise')re($('#dbi'),'go');
   if(k==='mask'){re($('#mkg'),'go');$$('#fmask .mkstar').forEach((q,i)=>{q.style.animationDelay=(i*0.12)+'s';re(q,'go')})}
-  if(k==='pill'){const i=(new Date().getDay()+6)%7;re($('#pl'+i),'pop')}
+  if(k==='pill'){const i=(parse(logDate).getDay()+6)%7;re($('#pl'+i),'pop')}
   if(k==='sleep'){$$('#moonsvg .star').forEach((q,i)=>{q.style.animationDelay=(i*0.1)+'s';re(q,'go')});re($('#moonc'),'go')}
 }
 function dayRingInfo(now){const cur=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()),diff=Math.round((cur-Date.UTC(2027,0,1))/864e5);
@@ -2272,7 +2286,8 @@ const ACT={
   calToday:()=>{calMonth=todayS().slice(0,7);selDay=todayS();renderCalendar()},
   selDay:b=>{selDay=b.dataset.d;tlAuto=true;renderCalendar()},
   bump:b=>{
-    const k=b.dataset.key,d=b.dataset.d||todayS(),n=+b.dataset.n;
+    const k=b.dataset.key,d=b.dataset.d||logDate,n=+b.dataset.n;
+    if(d>todayS()){toast('You can log a day once it has arrived.');return}
     setLogVal(k,d,(S.logs[k][d]||0)+n);
     if(b.classList.contains('widget')&&n>0)fx(k);
     commit();
@@ -2280,6 +2295,7 @@ const ACT={
   setlog:b=>{const k=b.dataset.key,d=b.dataset.d||todayS();setLogVal(k,d,+b.dataset.n);commit()},
   scale:b=>{
     const k=b.dataset.key,d=b.dataset.d,n=+b.dataset.n;
+    if(d>todayS()){toast('You can log a day once it has arrived.');return}
     if(S.logs[k][d]===n)delete S.logs[k][d];else S.logs[k][d]=n;
     commit();
   },
@@ -2337,9 +2353,13 @@ const ACT={
   dayPrev:()=>{selDay=addDays(selDay,-1);calMonth=selDay.slice(0,7);tlAuto=true;renderCalendar()},
   dayNext:()=>{selDay=addDays(selDay,1);calMonth=selDay.slice(0,7);tlAuto=true;renderCalendar()},
   dayToday:()=>{selDay=todayS();calMonth=selDay.slice(0,7);tlAuto=true;renderCalendar()},
+  logPrev:()=>{logDate=addDays(logDate,-1);updateTiles()},
+  logNext:()=>{if(logDate<todayS()){logDate=addDays(logDate,1);updateTiles()}},
+  logToday:()=>{logDate=todayS();updateTiles()},
   pillToggle:b=>{
-    const t=todayS();
-    if(breakOn(t)){toast('You are on a pill break this week.');return}
+    const t=(b.closest&&b.closest('#tiles'))?logDate:todayS();
+    if(t>todayS()){toast('You can log a day once it has arrived.');return}
+    if(breakOn(t)){toast(t===todayS()?'You are on a pill break this week.':'You were on a pill break that day.');return}
     const on=dayVal('pill',t)<1;
     if(on)S.logs.pill[t]=1;else delete S.logs.pill[t];
     if(on&&b.classList.contains('widget'))fx('pill');
@@ -2450,6 +2470,7 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.goal){const v=parseFloat(t.value);if(v>0){S.goals[t.dataset.goal]=v;commit()}else{t.value=S.goals[t.dataset.goal]}}
   else if(t.dataset.budget){const v=parseFloat(t.value);S.money.budgets[t.dataset.budget]=v>=0?v:0;commit()}
+  else if(t.id==='logDateInput'){if(isDateStr(t.value)&&t.value<=todayS()){logDate=t.value}else{logDate=todayS();if(t.value>todayS())toast('You can log a day once it has arrived.')}updateTiles()}
   else if(t.id==='ckDate'){checkDate=t.value||todayS();renderCheckin()}
   else if(t.id==='sName'){S.settings.name=t.value.trim()||'you';save();renderGreeting()}
   else if(t.dataset.bookfield){
